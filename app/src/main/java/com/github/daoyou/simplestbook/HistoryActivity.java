@@ -40,8 +40,12 @@ import java.util.List;
 public class HistoryActivity extends AppCompatActivity {
 
     private static final String TAG = "HistoryActivity";
+    public static final String EXTRA_CATEGORY_FILTER = "category_filter";
+    public static final String EXTRA_START_TIMESTAMP = "start_timestamp";
+    public static final String EXTRA_END_TIMESTAMP = "end_timestamp";
     private MaterialToolbar historyToolbar;
     private TextView totalAmountText;
+    private TextView totalLabelText;
     private MaterialCardView cardTotal;
     private ListView historyListView;
     private FloatingActionButton fabAdd;
@@ -53,6 +57,9 @@ public class HistoryActivity extends AppCompatActivity {
     private SharedPreferences.OnSharedPreferenceChangeListener backupIndicatorListener;
     private MenuItem cloudStatusItem;
     private boolean recordReceiverRegistered;
+    private String categoryFilter;
+    private long startTimestamp = Long.MIN_VALUE;
+    private long endTimestamp = Long.MAX_VALUE;
 
     private long lastExitStatusTime = 0L;
     private boolean isNavigatingWithinApp = false;
@@ -142,31 +149,41 @@ public class HistoryActivity extends AppCompatActivity {
         // 綁定元素
         historyToolbar = findViewById(R.id.historyToolbar);
         totalAmountText = findViewById(R.id.totalAmountText);
+        totalLabelText = findViewById(R.id.totalLabelText);
         cardTotal = findViewById(R.id.cardTotal);
         historyListView = findViewById(R.id.historyListView);
         fabAdd = findViewById(R.id.fabAdd);
 
         setSupportActionBar(historyToolbar);
 
+        categoryFilter = getIntent().getStringExtra(EXTRA_CATEGORY_FILTER);
+        if (categoryFilter != null && !categoryFilter.trim().isEmpty()) {
+            startTimestamp = getIntent().getLongExtra(EXTRA_START_TIMESTAMP, Long.MIN_VALUE);
+            endTimestamp = getIntent().getLongExtra(EXTRA_END_TIMESTAMP, Long.MAX_VALUE);
+            historyToolbar.setTitle(categoryFilter + "・本月明細");
+            totalLabelText.setText("本月・" + categoryFilter);
+        }
+
         // 工具列返回按鈕
-        historyToolbar.setNavigationOnClickListener(v -> {
-            triggerExitStatusChip();
-            finish();
-        });
+        historyToolbar.setNavigationOnClickListener(v -> finishHistory());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                triggerExitStatusChip();
-                finish();
+                finishHistory();
             }
         });
 
         // 點擊卡片跳轉至圖表頁面
-        cardTotal.setOnClickListener(v -> {
-            Intent intent = new Intent(this, ChartActivity.class);
-            startActivityWithExitSkip(intent);
-        });
+        if (isFilteredView()) {
+            cardTotal.setClickable(false);
+            cardTotal.setFocusable(false);
+        } else {
+            cardTotal.setOnClickListener(v -> {
+                Intent intent = new Intent(this, ChartActivity.class);
+                startActivityWithExitSkip(intent);
+            });
+        }
 
         // 點擊 FAB 返回主畫面
         fabAdd.setOnClickListener(v -> {
@@ -227,6 +244,10 @@ public class HistoryActivity extends AppCompatActivity {
                         String note = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_NOTE));
                         String locationName = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_LOCATION_NAME));
                         long timestamp = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_TIMESTAMP));
+                        if (isFilteredView() && (!categoryFilter.equals(category)
+                                || timestamp < startTimestamp || timestamp >= endTimestamp)) {
+                            continue;
+                        }
                         double latitude = cursor.getDouble(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_LATITUDE));
                         double longitude = cursor.getDouble(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_LONGITUDE));
 
@@ -302,6 +323,11 @@ public class HistoryActivity extends AppCompatActivity {
         backupIndicatorListener = CloudBackupIndicator.register(this, cloudStatusItem);
         
         MenuItem clearItem = menu.findItem(R.id.action_clear_data);
+        MenuItem importItem = menu.findItem(R.id.action_csv_import);
+        if (isFilteredView()) {
+            if (clearItem != null) clearItem.setVisible(false);
+            if (importItem != null) importItem.setVisible(false);
+        }
         if (clearItem != null) {
             SpannableString s = new SpannableString(clearItem.getTitle());
             s.setSpan(new ForegroundColorSpan(Color.RED), 0, s.length(), 0);
@@ -309,6 +335,17 @@ public class HistoryActivity extends AppCompatActivity {
         }
         
         return true;
+    }
+
+    private boolean isFilteredView() {
+        return categoryFilter != null && !categoryFilter.trim().isEmpty();
+    }
+
+    private void finishHistory() {
+        if (!isFilteredView()) {
+            triggerExitStatusChip();
+        }
+        finish();
     }
 
     @Override

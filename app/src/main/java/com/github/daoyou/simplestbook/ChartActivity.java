@@ -1,5 +1,6 @@
 package com.github.daoyou.simplestbook;
 
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.os.Bundle;
@@ -20,6 +21,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -65,6 +67,16 @@ public class ChartActivity extends AppCompatActivity {
     }
 
     private void loadChart() {
+        Calendar monthStart = Calendar.getInstance();
+        int elapsedDays = monthStart.get(Calendar.DAY_OF_MONTH);
+        monthStart.set(Calendar.DAY_OF_MONTH, 1);
+        monthStart.set(Calendar.HOUR_OF_DAY, 0);
+        monthStart.set(Calendar.MINUTE, 0);
+        monthStart.set(Calendar.SECOND, 0);
+        monthStart.set(Calendar.MILLISECOND, 0);
+        long startTimestamp = monthStart.getTimeInMillis();
+        monthStart.add(Calendar.MONTH, 1);
+        long endTimestamp = monthStart.getTimeInMillis();
         new Thread(() -> {
             Map<String, Integer> categoryTotals = new HashMap<>();
             int totalAmount = 0;
@@ -76,6 +88,10 @@ public class ChartActivity extends AppCompatActivity {
                     do {
                         int amount = cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_AMOUNT));
                         String category = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_CATEGORY));
+                        long timestamp = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseHelper.COLUMN_TIMESTAMP));
+                        if (timestamp < startTimestamp || timestamp >= endTimestamp) {
+                            continue;
+                        }
                         totalAmount += amount;
                         totalCount++;
                         int current = categoryTotals.containsKey(category) ? categoryTotals.get(category) : 0;
@@ -90,14 +106,16 @@ public class ChartActivity extends AppCompatActivity {
 
             int finalTotalAmount = totalAmount;
             int finalTotalCount = totalCount;
-            runOnUiThread(() -> renderChart(entries, finalTotalAmount, finalTotalCount));
+            runOnUiThread(() -> renderChart(entries, finalTotalAmount, finalTotalCount,
+                    elapsedDays, startTimestamp, endTimestamp));
         }).start();
     }
 
-    private void renderChart(List<Map.Entry<String, Integer>> entries, int totalAmount, int totalCount) {
+    private void renderChart(List<Map.Entry<String, Integer>> entries, int totalAmount, int totalCount,
+                             int elapsedDays, long startTimestamp, long endTimestamp) {
         totalAmountText.setText("$ " + totalAmount);
         totalCountText.setText(totalCount + " 筆");
-        int avg = totalCount == 0 ? 0 : Math.round((float) totalAmount / totalCount);
+        int avg = totalCount == 0 ? 0 : Math.round((float) totalAmount / elapsedDays);
         averageAmountText.setText("$ " + avg);
 
         chartContainer.removeAllViews();
@@ -124,6 +142,14 @@ public class ChartActivity extends AppCompatActivity {
 
             progress.setMax(100);
             progress.setProgressCompat(percent, false);
+
+            item.setOnClickListener(v -> {
+                Intent intent = new Intent(this, HistoryActivity.class);
+                intent.putExtra(HistoryActivity.EXTRA_CATEGORY_FILTER, entry.getKey());
+                intent.putExtra(HistoryActivity.EXTRA_START_TIMESTAMP, startTimestamp);
+                intent.putExtra(HistoryActivity.EXTRA_END_TIMESTAMP, endTimestamp);
+                startActivity(intent);
+            });
 
             chartContainer.addView(item);
         }

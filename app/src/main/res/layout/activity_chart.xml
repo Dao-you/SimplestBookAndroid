@@ -94,7 +94,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="平均"
+                                android:text="每日平均"
                                 android:textAppearance="?attr/textAppearanceBodySmall" />
 
                             <TextView
