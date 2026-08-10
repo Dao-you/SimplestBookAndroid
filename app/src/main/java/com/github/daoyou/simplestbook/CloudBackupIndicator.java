@@ -74,11 +74,11 @@ public class CloudBackupIndicator {
             desc = "雲端備份：同步中";
         } else if (status == CloudBackupManager.STATUS_SUCCESS) {
             iconRes = R.drawable.ic_cloud_done;
-            colorAttr = R.attr.colorPrimary;
+            colorAttr = android.R.attr.colorPrimary;
             desc = "雲端備份：已同步";
         } else if (status == CloudBackupManager.STATUS_ERROR) {
             iconRes = R.drawable.ic_alert;
-            colorAttr = R.attr.colorPrimary;
+            colorAttr = android.R.attr.colorPrimary;
             desc = "雲端備份：同步失敗";
         }
 
