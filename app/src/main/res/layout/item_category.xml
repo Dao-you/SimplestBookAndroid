@@ -8,7 +8,7 @@
     app:cardElevation="0dp"
     app:strokeWidth="1dp"
     app:strokeColor="?attr/colorOutlineVariant"
-    style="@style/Widget.Material3.CardView.Elevated">
+    style="@style/Widget.SimplestBook.Card.Elevated">
 
     <TextView
         android:id="@+id/categoryText"

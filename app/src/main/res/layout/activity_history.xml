@@ -20,7 +20,7 @@
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardTotal"
-            style="@style/Widget.Material3.CardView.Filled"
+            style="@style/Widget.SimplestBook.Card.Filled"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_margin="12dp"

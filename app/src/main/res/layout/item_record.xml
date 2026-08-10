@@ -9,7 +9,7 @@
     android:clickable="true"
     android:focusable="true"
     app:cardElevation="0dp"
-    style="@style/Widget.Material3.CardView.Elevated">
+    style="@style/Widget.SimplestBook.Card.Elevated">
 
     <LinearLayout
         android:layout_width="match_parent"

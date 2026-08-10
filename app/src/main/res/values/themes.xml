@@ -6,4 +6,12 @@
     </style>
 
     <style name="Theme.SimplestBook" parent="Base.Theme.SimplestBook" />
+
+    <style name="Widget.SimplestBook.Card.Filled" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
+    </style>
+
+    <style name="Widget.SimplestBook.Card.Elevated" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
+    </style>
 </resources>

@@ -51,7 +51,8 @@ public class CategoryAdapter extends ArrayAdapter<Category> {
         int colorSecondaryContainer = MaterialColors.getColor(card, com.google.android.material.R.attr.colorSecondaryContainer);
         int colorOnSecondaryContainer = MaterialColors.getColor(card, com.google.android.material.R.attr.colorOnSecondaryContainer);
         int colorOutline = MaterialColors.getColor(card, com.google.android.material.R.attr.colorOutline);
-        int colorSurface = MaterialColors.getColor(card, com.google.android.material.R.attr.colorSurface);
+        int colorSurfaceContainerLow = MaterialColors.getColor(card,
+                com.google.android.material.R.attr.colorSurfaceContainerLow);
         int colorOnSurface = MaterialColors.getColor(card, com.google.android.material.R.attr.colorOnSurface);
 
         int strokeWidth2dp = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 2, getContext().getResources().getDisplayMetrics());
@@ -65,7 +66,7 @@ public class CategoryAdapter extends ArrayAdapter<Category> {
         } else {
             card.setStrokeColor(colorOutline);
             card.setStrokeWidth(strokeWidth1dp);
-            card.setCardBackgroundColor(colorSurface);
+            card.setCardBackgroundColor(colorSurfaceContainerLow);
             nameText.setTextColor(colorOnSurface);
         }
 
