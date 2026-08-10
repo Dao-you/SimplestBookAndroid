@@ -1,6 +1,5 @@
 package com.github.daoyou.simplestbook;
 
-import android.content.SharedPreferences;
 import android.util.Log;
 
 import com.google.gson.JsonArray;
@@ -15,23 +14,22 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class AutoCategoryClient {
 
     private static final String TAG = "AutoCategory";
-    private static final String MODEL_GITHUB = "openai/gpt-4o-mini";
-    private static final String MODEL_OPENAI = "gpt-4o-mini";
-    private static final String MODEL_PREF_PREFIX = "auto_category_model_override_";
-
     private AutoCategoryClient() {
     }
 
-    public static String requestAutoCategory(SharedPreferences prefs, String apiKey, String apiUrl,
+    public static String requestAutoCategory(String apiKey, String apiUrl, String model,
                                              int amount, String note, List<String> options) {
         if (options == null || options.isEmpty()
                 || apiKey == null || apiKey.trim().isEmpty()
-                || apiUrl == null || apiUrl.trim().isEmpty()) {
+                || apiUrl == null || apiUrl.trim().isEmpty()
+                || model == null || model.trim().isEmpty()) {
             Log.d(TAG, "Missing api info or options");
             return null;
         }
@@ -41,26 +39,13 @@ public class AutoCategoryClient {
             Log.d(TAG, "Missing token after normalization");
             return null;
         }
-        String preferredModel = getPreferredModel(prefs, apiUrl);
-        String fallbackModel = preferredModel.equals(MODEL_GITHUB) ? MODEL_OPENAI : MODEL_GITHUB;
         try {
-            Log.d(TAG, "Model preferred=" + preferredModel + ", fallback=" + fallbackModel);
-            Response primary = requestOnce(endpoint, token, preferredModel, amount, note, options);
-            if (primary.isSuccessful()) {
-                storePreferredModel(prefs, apiUrl, preferredModel);
-                return parseCategoryFromResponse(primary.body, options);
+            Log.d(TAG, "Selected model=" + model.trim());
+            Response response = requestOnce(endpoint, token, model.trim(), amount, note, options);
+            if (response.isSuccessful()) {
+                return parseCategoryFromResponse(response.body, options);
             }
-            if (isInvalidModelResponse(primary.code, primary.body)) {
-                Log.d(TAG, "Model invalid, retry with " + fallbackModel);
-                Response secondary = requestOnce(endpoint, token, fallbackModel, amount, note, options);
-                if (secondary.isSuccessful()) {
-                    storePreferredModel(prefs, apiUrl, fallbackModel);
-                    return parseCategoryFromResponse(secondary.body, options);
-                }
-                logFailure(secondary);
-                return null;
-            }
-            logFailure(primary);
+            logFailure(response);
             return null;
         } catch (Exception e) {
             Log.d(TAG, "Request failed: " + e.getMessage());
@@ -79,29 +64,81 @@ public class AutoCategoryClient {
         return trimmed;
     }
 
-    private static String getPreferredModel(SharedPreferences prefs, String apiUrl) {
-        String urlKey = normalizeApiUrl(apiUrl);
-        String stored = prefs == null ? null : prefs.getString(MODEL_PREF_PREFIX + urlKey, "");
-        if (stored != null && !stored.trim().isEmpty()) {
-            return stored.trim();
+    static List<String> fetchModels(String apiKey, String apiUrl) throws Exception {
+        String token = normalizeToken(apiKey);
+        if (token.isEmpty()) {
+            throw new IllegalArgumentException("API Key 不可空白");
         }
-        String url = apiUrl == null ? "" : apiUrl;
-        if (url.contains("models.github.ai")) {
-            return MODEL_GITHUB;
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(modelsEndpoint(apiUrl)).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("User-Agent", "SimplestBookAndroid");
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            String response = stream == null ? "" : readAll(stream);
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("取得模型失敗 (HTTP " + code + ")");
+            }
+            List<String> models = parseModelIds(response);
+            if (models.isEmpty()) {
+                throw new IllegalStateException("端點沒有回傳可用模型");
+            }
+            Collections.sort(models, String.CASE_INSENSITIVE_ORDER);
+            return models;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
         }
-        return MODEL_OPENAI;
     }
 
-    private static void storePreferredModel(SharedPreferences prefs, String apiUrl, String model) {
-        if (prefs == null || model == null || model.trim().isEmpty()) {
-            return;
+    private static String modelsEndpoint(String apiUrl) {
+        String endpoint = apiUrl == null ? "" : apiUrl.trim();
+        while (endpoint.endsWith("/")) {
+            endpoint = endpoint.substring(0, endpoint.length() - 1);
         }
-        String key = MODEL_PREF_PREFIX + normalizeApiUrl(apiUrl);
-        String existing = prefs.getString(key, "");
-        if (!model.equals(existing)) {
-            prefs.edit().putString(key, model).apply();
-            Log.d(TAG, "Stored preferred model=" + model);
+        if (endpoint.contains("models.github.ai")) {
+            return "https://models.github.ai/catalog/models";
         }
+        if (endpoint.endsWith("/chat/completions")) {
+            return endpoint.substring(0, endpoint.length() - "/chat/completions".length()) + "/models";
+        }
+        if (endpoint.endsWith("/responses")) {
+            return endpoint.substring(0, endpoint.length() - "/responses".length()) + "/models";
+        }
+        if (endpoint.endsWith("/v1")) {
+            return endpoint + "/models";
+        }
+        return endpoint + "/v1/models";
+    }
+
+    private static List<String> parseModelIds(String response) {
+        List<String> result = new ArrayList<>();
+        JsonElement root = JsonParser.parseString(response);
+        JsonArray models;
+        if (root.isJsonArray()) {
+            models = root.getAsJsonArray();
+        } else if (root.isJsonObject() && root.getAsJsonObject().has("data")
+                && root.getAsJsonObject().get("data").isJsonArray()) {
+            models = root.getAsJsonObject().getAsJsonArray("data");
+        } else {
+            return result;
+        }
+        for (JsonElement item : models) {
+            if (item.isJsonObject() && item.getAsJsonObject().has("id")) {
+                String id = item.getAsJsonObject().get("id").getAsString().trim();
+                if (!id.isEmpty() && !result.contains(id)) {
+                    result.add(id);
+                }
+            }
+        }
+        return result;
     }
 
     private static Response requestOnce(String endpoint, String token, String model, int amount, String note,
@@ -164,33 +201,6 @@ public class AutoCategoryClient {
             if (connection != null) {
                 connection.disconnect();
             }
-        }
-    }
-
-    private static boolean isInvalidModelResponse(int code, String response) {
-        if (code != 400 && code != 404) {
-            return false;
-        }
-        if (response == null || response.isEmpty()) {
-            return false;
-        }
-        try {
-            JsonElement rootElement = JsonParser.parseString(response);
-            if (!rootElement.isJsonObject()) {
-                return false;
-            }
-            JsonObject root = rootElement.getAsJsonObject();
-            if (!root.has("error") || !root.get("error").isJsonObject()) {
-                return false;
-            }
-            JsonObject error = root.getAsJsonObject("error");
-            String codeText = error.has("code") ? error.get("code").getAsString() : "";
-            String message = error.has("message") ? error.get("message").getAsString() : "";
-            String combined = (codeText + " " + message).toLowerCase();
-            return combined.contains("invalid model") || combined.contains("invalid_model")
-                    || combined.contains("unavailable model") || combined.contains("unavailable_model");
-        } catch (Exception ignored) {
-            return false;
         }
     }
 

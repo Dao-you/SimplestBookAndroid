@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.widget.RadioGroup;
@@ -49,6 +51,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -57,6 +61,8 @@ public class SettingsActivity extends AppCompatActivity {
     public static final String KEY_DEFAULT_CATEGORY = "default_category"; // 0: First, 1: Other, 2: None, 3: Auto
     public static final String KEY_AUTO_CATEGORY_API_KEY = "auto_category_api_key";
     public static final String KEY_AUTO_CATEGORY_API_URL = "auto_category_api_url";
+    public static final String KEY_AUTO_CATEGORY_MODEL = "auto_category_model";
+    public static final String DEFAULT_AUTO_CATEGORY_MODEL = "gpt-5.6-luna";
     public static final String KEY_AUTO_HISTORY = "auto_history";
     public static final String KEY_THEME = "theme_mode"; // -1: System, 1: Light, 2: Dark
     public static final String KEY_CLOUD_BACKUP_ENABLED = "cloud_backup_enabled";
@@ -80,13 +86,21 @@ public class SettingsActivity extends AppCompatActivity {
     private DatabaseHelper dbHelper;
     private TextInputLayout inputLayoutApiKey;
     private TextInputLayout inputLayoutApiUrl;
+    private TextInputLayout inputLayoutModel;
     private TextInputEditText editApiKey;
     private MaterialAutoCompleteTextView editApiUrl;
+    private MaterialAutoCompleteTextView editModel;
     private MaterialButton buttonApiKeyHelp;
     private MaterialRadioButton radioFirst;
     private MaterialRadioButton radioOther;
     private MaterialRadioButton radioNone;
     private MaterialRadioButton radioAuto;
+    private final Handler modelRefreshHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService modelRefreshExecutor = Executors.newSingleThreadExecutor();
+    private final Runnable modelRefreshRunnable = this::refreshAvailableModels;
+    private int modelRefreshGeneration;
+    private boolean updatingModelText;
+    private boolean modelManuallyEdited;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -134,8 +148,10 @@ public class SettingsActivity extends AppCompatActivity {
 
         inputLayoutApiKey = findViewById(R.id.inputLayoutApiKey);
         inputLayoutApiUrl = findViewById(R.id.inputLayoutApiUrl);
+        inputLayoutModel = findViewById(R.id.inputLayoutModel);
         editApiKey = findViewById(R.id.editApiKey);
         editApiUrl = findViewById(R.id.editApiUrl);
+        editModel = findViewById(R.id.editModel);
         buttonApiKeyHelp = findViewById(R.id.buttonApiKeyHelp);
         
         MaterialRadioButton radioThemeSystem = findViewById(R.id.radioThemeSystem);
@@ -248,6 +264,7 @@ public class SettingsActivity extends AppCompatActivity {
                 @Override
                 public void afterTextChanged(android.text.Editable s) {
                     prefs.edit().putString(KEY_AUTO_CATEGORY_API_KEY, s.toString()).apply();
+                    scheduleModelRefresh();
                 }
             });
         }
@@ -288,8 +305,38 @@ public class SettingsActivity extends AppCompatActivity {
                 @Override
                 public void afterTextChanged(android.text.Editable s) {
                     prefs.edit().putString(KEY_AUTO_CATEGORY_API_URL, s.toString()).apply();
+                    scheduleModelRefresh();
                 }
             });
+        }
+
+        if (editModel != null) {
+            String storedModel = prefs.getString(KEY_AUTO_CATEGORY_MODEL, "");
+            if (storedModel == null || storedModel.trim().isEmpty()) {
+                storedModel = DEFAULT_AUTO_CATEGORY_MODEL;
+                prefs.edit().putString(KEY_AUTO_CATEGORY_MODEL, storedModel).apply();
+            }
+            modelManuallyEdited = !isAutomaticModelValue(storedModel);
+            setModelText(storedModel);
+            editModel.setAdapter(new android.widget.ArrayAdapter<>(
+                    this, android.R.layout.simple_list_item_1,
+                    new String[]{DEFAULT_AUTO_CATEGORY_MODEL}));
+            editModel.addTextChangedListener(new android.text.TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                @Override
+                public void afterTextChanged(android.text.Editable s) {
+                    prefs.edit().putString(KEY_AUTO_CATEGORY_MODEL, s.toString().trim()).apply();
+                    if (!updatingModelText) {
+                        modelManuallyEdited = true;
+                    }
+                }
+            });
+            scheduleModelRefresh();
         }
 
         if (buttonApiKeyHelp != null) {
@@ -334,16 +381,100 @@ public class SettingsActivity extends AppCompatActivity {
         if (inputLayoutApiUrl != null) {
             inputLayoutApiUrl.setEnabled(enabled);
         }
+        if (inputLayoutModel != null) {
+            inputLayoutModel.setEnabled(enabled);
+        }
         if (editApiKey != null) {
             editApiKey.setEnabled(enabled);
         }
         if (editApiUrl != null) {
             editApiUrl.setEnabled(enabled);
         }
+        if (editModel != null) {
+            editModel.setEnabled(enabled);
+        }
+    }
+
+    private void scheduleModelRefresh() {
+        modelRefreshHandler.removeCallbacks(modelRefreshRunnable);
+        modelRefreshHandler.postDelayed(modelRefreshRunnable, 700);
+    }
+
+    private void refreshAvailableModels() {
+        String apiKey = editApiKey == null || editApiKey.getText() == null
+                ? "" : editApiKey.getText().toString().trim();
+        String apiUrl = editApiUrl == null || editApiUrl.getText() == null
+                ? "" : editApiUrl.getText().toString().trim();
+        if (apiKey.isEmpty() || apiUrl.isEmpty()) {
+            if (inputLayoutModel != null) {
+                inputLayoutModel.setHelperText("輸入 URL 與 Key 後自動取得可用模型");
+            }
+            ensureFallbackModel();
+            return;
+        }
+        int generation = ++modelRefreshGeneration;
+        inputLayoutModel.setHelperText("正在取得可用模型…");
+        modelRefreshExecutor.execute(() -> {
+            try {
+                List<String> models = AutoCategoryClient.fetchModels(apiKey, apiUrl);
+                runOnUiThread(() -> applyAvailableModels(generation, models));
+            } catch (Exception e) {
+                runOnUiThread(() -> applyModelRefreshFailure(generation));
+            }
+        });
+    }
+
+    private void applyAvailableModels(int generation, List<String> models) {
+        if (generation != modelRefreshGeneration || isFinishing() || isDestroyed()) {
+            return;
+        }
+        editModel.setAdapter(new android.widget.ArrayAdapter<>(
+                this, android.R.layout.simple_list_item_1, models));
+        if (!modelManuallyEdited) {
+            String luna = null;
+            for (String model : models) {
+                if (model.toLowerCase(java.util.Locale.ROOT).contains("luna")) {
+                    luna = model;
+                    break;
+                }
+            }
+            setModelText(luna == null ? models.get(0) : luna);
+        }
+        inputLayoutModel.setHelperText("已取得 " + models.size() + " 個可用模型");
+    }
+
+    private void applyModelRefreshFailure(int generation) {
+        if (generation != modelRefreshGeneration || isFinishing() || isDestroyed()) {
+            return;
+        }
+        ensureFallbackModel();
+        inputLayoutModel.setHelperText("無法取得模型，仍可手動輸入");
+    }
+
+    private void ensureFallbackModel() {
+        if (!modelManuallyEdited && editModel != null) {
+            setModelText(DEFAULT_AUTO_CATEGORY_MODEL);
+        }
+    }
+
+    private void setModelText(String model) {
+        updatingModelText = true;
+        editModel.setText(model, false);
+        editModel.setSelection(model.length());
+        prefs.edit().putString(KEY_AUTO_CATEGORY_MODEL, model).apply();
+        updatingModelText = false;
+    }
+
+    private boolean isAutomaticModelValue(String model) {
+        return DEFAULT_AUTO_CATEGORY_MODEL.equals(model)
+                || "gpt-4o-mini".equals(model)
+                || "openai/gpt-4o-mini".equals(model);
     }
 
     @Override
     protected void onDestroy() {
+        modelRefreshHandler.removeCallbacks(modelRefreshRunnable);
+        modelRefreshExecutor.shutdownNow();
         CloudBackupIndicator.unregister(this, backupIndicatorListener);
         super.onDestroy();
     }

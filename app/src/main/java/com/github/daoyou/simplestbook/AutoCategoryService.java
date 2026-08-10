@@ -61,10 +61,12 @@ public class AutoCategoryService extends Service {
             SharedPreferences prefs = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE);
             String apiKey = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_API_KEY, "");
             String apiUrl = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_API_URL, "");
+            String model = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_MODEL,
+                    SettingsActivity.DEFAULT_AUTO_CATEGORY_MODEL);
             List<String> optionList = options == null ? new ArrayList<>() : options;
 
             String selected = AutoCategoryClient.requestAutoCategory(
-                    prefs, apiKey, apiUrl, amount, note, optionList);
+                    apiKey, apiUrl, model, amount, note, optionList);
             if (selected == null || selected.isEmpty()) {
                 selected = "其他";
                 Log.d(TAG, "Fallback to 其他");
