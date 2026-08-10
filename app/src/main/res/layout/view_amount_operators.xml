@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:baselineAligned="false"
+    android:orientation="horizontal">
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/amountAdd"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginEnd="4dp"
+        android:layout_weight="1"
+        android:contentDescription="加"
+        android:text="＋" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/amountSubtract"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="4dp"
+        android:layout_weight="1"
+        android:contentDescription="減"
+        android:text="−" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/amountMultiply"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="4dp"
+        android:layout_weight="1"
+        android:contentDescription="乘"
+        android:text="×" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/amountDivide"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="4dp"
+        android:layout_weight="1"
+        android:contentDescription="除"
+        android:text="÷" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/amountEquals"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:contentDescription="計算"
+        android:text="＝" />
+</LinearLayout>

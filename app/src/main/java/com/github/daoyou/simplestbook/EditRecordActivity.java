@@ -88,6 +88,7 @@ public class EditRecordActivity extends AppCompatActivity implements OnMapReadyC
         // 綁定元素
         editToolbar = findViewById(R.id.editToolbar);
         editAmountInput = findViewById(R.id.editAmountInput);
+        AmountInputController.bind(this, editAmountInput);
         editNoteInput = findViewById(R.id.editNoteInput);
         editTimeInput = findViewById(R.id.editTimeInput);
         editCategoryGrid = findViewById(R.id.editCategoryGrid);
@@ -278,7 +279,7 @@ public class EditRecordActivity extends AppCompatActivity implements OnMapReadyC
         }
 
         try {
-            int amount = Integer.parseInt(amountStr);
+            int amount = AmountInputController.resolve(amountStr);
             String category = categoryAdapter.getSelectedCategoryName();
             if (category == null || category.isEmpty()) {
                 Toast.makeText(this, "請選擇類別", Toast.LENGTH_SHORT).show();
@@ -292,8 +293,8 @@ public class EditRecordActivity extends AppCompatActivity implements OnMapReadyC
             CloudBackupManager.requestSyncIfEnabled(getApplicationContext());
             Toast.makeText(this, "更新成功", Toast.LENGTH_SHORT).show();
             finish();
-        } catch (NumberFormatException e) {
-            Toast.makeText(this, "金額格式錯誤", Toast.LENGTH_SHORT).show();
+        } catch (IllegalArgumentException e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -347,8 +348,8 @@ public class EditRecordActivity extends AppCompatActivity implements OnMapReadyC
         String amountStr = editAmountInput.getText() == null ? "" : editAmountInput.getText().toString().trim();
         int amount = 0;
         try {
-            amount = amountStr.isEmpty() ? 0 : Integer.parseInt(amountStr);
-        } catch (NumberFormatException ignored) {}
+            amount = amountStr.isEmpty() ? 0 : AmountInputController.resolve(amountStr);
+        } catch (IllegalArgumentException ignored) {}
         String note = editNoteInput.getText() == null ? "" : editNoteInput.getText().toString();
         String category = categoryAdapter.getSelectedCategoryName();
         String safeCategory = category == null ? "" : category;

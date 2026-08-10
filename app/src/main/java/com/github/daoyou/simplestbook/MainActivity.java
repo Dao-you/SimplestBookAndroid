@@ -73,6 +73,7 @@ public class MainActivity extends AppCompatActivity {
         // 綁定元素
         topAppBar = findViewById(R.id.topAppBar);
         amountInput = findViewById(R.id.amountInput);
+        AmountInputController.bind(this, amountInput);
         noteInput = findViewById(R.id.noteInput);
         categoryGrid = findViewById(R.id.categoryGrid);
         saveButton = findViewById(R.id.saveButton);
@@ -206,7 +207,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         try {
-            int amount = Integer.parseInt(amountStr);
+            int amount = AmountInputController.resolve(amountStr);
             String category = categoryAdapter.getSelectedCategoryName();
             if (category == null || category.isEmpty()) {
                 int defaultType = prefs.getInt(SettingsActivity.KEY_DEFAULT_CATEGORY, 0);
@@ -219,8 +220,8 @@ public class MainActivity extends AppCompatActivity {
             }
             saveRecordWithCategory(amount, category, note);
 
-        } catch (NumberFormatException e) {
-            Toast.makeText(this, "金額格式錯誤", Toast.LENGTH_SHORT).show();
+        } catch (IllegalArgumentException e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
