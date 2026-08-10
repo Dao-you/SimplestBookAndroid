@@ -75,7 +75,12 @@ public class AutoCategoryClient {
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(15000);
-            connection.setRequestProperty("Accept", "application/json");
+            if (apiUrl != null && apiUrl.contains("models.github.ai")) {
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
+            } else {
+                connection.setRequestProperty("Accept", "application/json");
+            }
             connection.setRequestProperty("Authorization", "Bearer " + token);
             connection.setRequestProperty("User-Agent", "SimplestBookAndroid");
             int code = connection.getResponseCode();
