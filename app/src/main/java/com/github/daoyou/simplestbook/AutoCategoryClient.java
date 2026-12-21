@@ -83,12 +83,7 @@ public class AutoCategoryClient {
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(15000);
-            if (apiUrl != null && apiUrl.contains("models.github.ai")) {
-                connection.setRequestProperty("Accept", "application/vnd.github+json");
-                connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
-            } else {
-                connection.setRequestProperty("Accept", "application/json");
-            }
+            connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + token);
             connection.setRequestProperty("User-Agent", "SimplestBookAndroid");
             int code = connection.getResponseCode();
@@ -115,9 +110,6 @@ public class AutoCategoryClient {
         String endpoint = apiUrl == null ? "" : apiUrl.trim();
         while (endpoint.endsWith("/")) {
             endpoint = endpoint.substring(0, endpoint.length() - 1);
-        }
-        if (endpoint.contains("models.github.ai")) {
-            return "https://models.github.ai/catalog/models";
         }
         if (endpoint.endsWith("/chat/completions")) {
             return endpoint.substring(0, endpoint.length() - "/chat/completions".length()) + "/models";
@@ -264,9 +256,6 @@ public class AutoCategoryClient {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
         if (isDecisionsEndpoint(trimmed)) return trimmed.replaceAll("/+$", "");
-        if (trimmed.endsWith("/inference/chat/completions")) {
-            return trimmed;
-        }
         if (trimmed.endsWith("/chat/completions") || trimmed.endsWith("/responses")) {
             return trimmed;
         }
