@@ -60,7 +60,7 @@ public class AutoCategoryService extends Service {
             Log.d(TAG, "Auto select start, recordId=" + recordId);
             SharedPreferences prefs = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE);
             String apiKey = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_API_KEY, "");
-            String apiUrl = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_API_URL, "");
+            String apiUrl = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_API_URL, AutoCategoryClient.DEFAULT_API_URL);
             String model = prefs.getString(SettingsActivity.KEY_AUTO_CATEGORY_MODEL,
                     SettingsActivity.DEFAULT_AUTO_CATEGORY_MODEL);
             List<String> optionList = options == null ? new ArrayList<>() : options;
