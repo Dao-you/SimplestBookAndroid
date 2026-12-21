@@ -62,7 +62,7 @@ public class SettingsActivity extends AppCompatActivity {
     public static final String KEY_AUTO_CATEGORY_API_KEY = "auto_category_api_key";
     public static final String KEY_AUTO_CATEGORY_API_URL = "auto_category_api_url";
     public static final String KEY_AUTO_CATEGORY_MODEL = "auto_category_model";
-    public static final String DEFAULT_AUTO_CATEGORY_MODEL = "gpt-5.6-luna";
+    public static final String DEFAULT_AUTO_CATEGORY_MODEL = AutoCategoryClient.DECISIONS_MODEL;
     public static final String KEY_AUTO_HISTORY = "auto_history";
     public static final String KEY_THEME = "theme_mode"; // -1: System, 1: Light, 2: Dark
     public static final String KEY_CLOUD_BACKUP_ENABLED = "cloud_backup_enabled";
@@ -252,6 +252,19 @@ public class SettingsActivity extends AppCompatActivity {
             });
         }
 
+        // Migrate retired provider settings without forwarding its credentials to OpenAI.
+        String previousUrl = prefs.getString(KEY_AUTO_CATEGORY_API_URL, "");
+        String previousHost = previousUrl == null ? null : Uri.parse(previousUrl.trim()).getHost();
+        if ("models.github.ai".equalsIgnoreCase(previousHost)
+                || "models.inference.ai.azure.com".equalsIgnoreCase(previousHost)) {
+            prefs.edit()
+                    .putString(KEY_AUTO_CATEGORY_API_URL, AutoCategoryClient.DEFAULT_API_URL)
+                    .putString(KEY_AUTO_CATEGORY_MODEL, DEFAULT_AUTO_CATEGORY_MODEL)
+                    .remove(KEY_AUTO_CATEGORY_API_KEY)
+                    .apply();
+            Toast.makeText(this, "舊版 GitHub Models 已停止支援，請重新輸入 OpenAI API Key", Toast.LENGTH_LONG).show();
+        }
+
         if (editApiKey != null) {
             editApiKey.setText(prefs.getString(KEY_AUTO_CATEGORY_API_KEY, ""));
             editApiKey.addTextChangedListener(new android.text.TextWatcher() {
@@ -270,7 +283,7 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         if (editApiUrl != null) {
-            String defaultApiUrl = getString(R.string.default_openai_api_url);
+            String defaultApiUrl = AutoCategoryClient.DEFAULT_API_URL;
             String storedUrl = prefs.getString(KEY_AUTO_CATEGORY_API_URL, "");
             if (storedUrl == null || storedUrl.trim().isEmpty()) {
                 storedUrl = defaultApiUrl;
@@ -281,8 +294,8 @@ public class SettingsActivity extends AppCompatActivity {
                     this,
                     android.R.layout.simple_list_item_1,
                     new String[]{
-                            getString(R.string.api_url_openai_label) + " - " + getString(R.string.default_openai_api_url),
-                            getString(R.string.api_url_github_label) + " - " + getString(R.string.default_github_models_api_url)
+                            "OpenAI Decisions API - " + AutoCategoryClient.DEFAULT_API_URL,
+                            getString(R.string.api_url_openai_label) + " Chat Completions - " + getString(R.string.default_openai_api_url)
                     });
             editApiUrl.setAdapter(adapter);
             editApiUrl.setOnItemClickListener((parent, view, position, id) -> {
@@ -290,7 +303,7 @@ public class SettingsActivity extends AppCompatActivity {
                 int index = value.indexOf(" - ");
                 if (index >= 0) {
                     String url = value.substring(index + 3).trim();
-                    editApiUrl.setText(url);
+                    editApiUrl.setText(url, false);
                     editApiUrl.setSelection(url.length());
                     prefs.edit().putString(KEY_AUTO_CATEGORY_API_URL, url).apply();
                 }
@@ -305,6 +318,8 @@ public class SettingsActivity extends AppCompatActivity {
                 @Override
                 public void afterTextChanged(android.text.Editable s) {
                     prefs.edit().putString(KEY_AUTO_CATEGORY_API_URL, s.toString()).apply();
+                    modelManuallyEdited = false;
+                    updateAutoCategoryInputs(prefs.getInt(KEY_DEFAULT_CATEGORY, 0) == 3);
                     scheduleModelRefresh();
                 }
             });
@@ -336,6 +351,7 @@ public class SettingsActivity extends AppCompatActivity {
                     }
                 }
             });
+            updateAutoCategoryInputs(prefs.getInt(KEY_DEFAULT_CATEGORY, 0) == 3);
             scheduleModelRefresh();
         }
 
@@ -395,8 +411,21 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
+    private boolean usesDecisions() {
+        return AutoCategoryClient.isDecisionsEndpoint(prefs.getString(KEY_AUTO_CATEGORY_API_URL, AutoCategoryClient.DEFAULT_API_URL));
+    }
+
     private void scheduleModelRefresh() {
+        ++modelRefreshGeneration;
         modelRefreshHandler.removeCallbacks(modelRefreshRunnable);
+        if (usesDecisions() && editModel != null) {
+            if (!modelManuallyEdited) setModelText(AutoCategoryClient.DECISIONS_MODEL);
+            editModel.setAdapter(new android.widget.ArrayAdapter<>(
+                    this, android.R.layout.simple_list_item_1,
+                    new String[]{AutoCategoryClient.DECISIONS_MODEL}));
+            inputLayoutModel.setHelperText("預設 GPT-6 Luna，可手動輸入其他支援 Decisions API 的模型");
+            return;
+        }
         modelRefreshHandler.postDelayed(modelRefreshRunnable, 700);
     }
 
@@ -467,8 +496,8 @@ public class SettingsActivity extends AppCompatActivity {
 
     private boolean isAutomaticModelValue(String model) {
         return DEFAULT_AUTO_CATEGORY_MODEL.equals(model)
-                || "gpt-4o-mini".equals(model)
-                || "openai/gpt-4o-mini".equals(model);
+                || "gpt-5.6-luna".equals(model)
+                || "gpt-4o-mini".equals(model);
     }
 
     @Override

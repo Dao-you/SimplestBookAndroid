@@ -21,6 +21,12 @@ import java.util.List;
 public class AutoCategoryClient {
 
     private static final String TAG = "AutoCategory";
+    static final String DECISIONS_MODEL = "gpt-6-luna";
+    static final String DEFAULT_API_URL = "https://api.openai.com/v1/decisions";
+
+    static boolean isDecisionsEndpoint(String url) {
+        return url != null && url.trim().replaceAll("/+$", "").endsWith("/decisions");
+    }
     private AutoCategoryClient() {
     }
 
@@ -43,7 +49,9 @@ public class AutoCategoryClient {
             Log.d(TAG, "Selected model=" + model.trim());
             Response response = requestOnce(endpoint, token, model.trim(), amount, note, options);
             if (response.isSuccessful()) {
-                return parseCategoryFromResponse(response.body, options);
+                return isDecisionsEndpoint(endpoint)
+                        ? parseDecision(response.body, options)
+                        : parseCategoryFromResponse(response.body, options);
             }
             logFailure(response);
             return null;
@@ -75,12 +83,7 @@ public class AutoCategoryClient {
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(15000);
-            if (apiUrl != null && apiUrl.contains("models.github.ai")) {
-                connection.setRequestProperty("Accept", "application/vnd.github+json");
-                connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
-            } else {
-                connection.setRequestProperty("Accept", "application/json");
-            }
+            connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + token);
             connection.setRequestProperty("User-Agent", "SimplestBookAndroid");
             int code = connection.getResponseCode();
@@ -108,11 +111,11 @@ public class AutoCategoryClient {
         while (endpoint.endsWith("/")) {
             endpoint = endpoint.substring(0, endpoint.length() - 1);
         }
-        if (endpoint.contains("models.github.ai")) {
-            return "https://models.github.ai/catalog/models";
-        }
         if (endpoint.endsWith("/chat/completions")) {
             return endpoint.substring(0, endpoint.length() - "/chat/completions".length()) + "/models";
+        }
+        if (endpoint.endsWith("/decisions")) {
+            return endpoint.substring(0, endpoint.length() - "/decisions".length()) + "/models";
         }
         if (endpoint.endsWith("/responses")) {
             return endpoint.substring(0, endpoint.length() - "/responses".length()) + "/models";
@@ -154,7 +157,7 @@ public class AutoCategoryClient {
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(10000);
-            connection.setReadTimeout(15000);
+            connection.setReadTimeout(60000);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Accept", "application/json");
@@ -163,26 +166,46 @@ public class AutoCategoryClient {
 
             JsonObject body = new JsonObject();
             body.addProperty("model", model);
-            body.addProperty("temperature", 0);
+            if (isDecisionsEndpoint(endpoint)) {
+                body.addProperty("input", "金額：" + amount + "，描述：" + note);
+                JsonObject question = new JsonObject();
+                question.addProperty("type", "choice");
+                question.addProperty("name", "category");
+                question.addProperty("instructions", "選擇最適合這筆記帳紀錄的類別。");
+                JsonArray choices = new JsonArray();
+                for (String option : options) {
+                    JsonObject choice = new JsonObject();
+                    choice.addProperty("value", option);
+                    choices.add(choice);
+                }
+                question.add("choices", choices);
+                JsonArray questions = new JsonArray();
+                questions.add(question);
+                body.add("questions", questions);
+            } else {
+                if (DECISIONS_MODEL.equals(model)) {
+                    body.addProperty("reasoning_effort", "none");
+                }
 
-            JsonArray messages = new JsonArray();
-            JsonObject systemMessage = new JsonObject();
-            systemMessage.addProperty("role", "developer");
-            systemMessage.addProperty("content", "你是一個記帳助手，請從提供的類別中選出最合適的一個。只輸出 JSON。");
-            messages.add(systemMessage);
+                JsonArray messages = new JsonArray();
+                JsonObject systemMessage = new JsonObject();
+                systemMessage.addProperty("role", "developer");
+                systemMessage.addProperty("content", "你是一個記帳助手，請從提供的類別中選出最合適的一個。只輸出 JSON。");
+                messages.add(systemMessage);
 
-            StringBuilder optionsText = new StringBuilder();
-            for (int i = 0; i < options.size(); i++) {
-                if (i > 0) optionsText.append("、");
-                optionsText.append(options.get(i));
+                StringBuilder optionsText = new StringBuilder();
+                for (int i = 0; i < options.size(); i++) {
+                    if (i > 0) optionsText.append("、");
+                    optionsText.append(options.get(i));
+                }
+                JsonObject userMessage = new JsonObject();
+                userMessage.addProperty("role", "user");
+                userMessage.addProperty("content", "金額：" + amount + "，描述：" + note
+                        + "。可選類別：" + optionsText
+                        + "。請輸出 {\"category\":\"類別名稱\"}，只能使用可選類別的其中之一。");
+                messages.add(userMessage);
+                body.add("messages", messages);
             }
-            JsonObject userMessage = new JsonObject();
-            userMessage.addProperty("role", "user");
-            userMessage.addProperty("content", "金額：" + amount + "，描述：" + note
-                    + "。可選類別：" + optionsText
-                    + "。請輸出 {\"category\":\"類別名稱\"}，只能使用可選類別的其中之一。");
-            messages.add(userMessage);
-            body.add("messages", messages);
 
             byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
             connection.setFixedLengthStreamingMode(payload.length);
@@ -232,9 +255,7 @@ public class AutoCategoryClient {
         if (trimmed.endsWith("/")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
-        if (trimmed.endsWith("/inference/chat/completions")) {
-            return trimmed;
-        }
+        if (isDecisionsEndpoint(trimmed)) return trimmed.replaceAll("/+$", "");
         if (trimmed.endsWith("/chat/completions") || trimmed.endsWith("/responses")) {
             return trimmed;
         }
@@ -245,6 +266,23 @@ public class AutoCategoryClient {
             return trimmed + "/chat/completions";
         }
         return trimmed + "/v1/chat/completions";
+    }
+
+    static String parseDecision(String response, List<String> options) {
+        try {
+            JsonArray answers = JsonParser.parseString(response).getAsJsonObject().getAsJsonArray("answers");
+            for (JsonElement item : answers) {
+                JsonObject answer = item.getAsJsonObject();
+                if ("category".equals(answer.get("name").getAsString())
+                        && "choice".equals(answer.get("type").getAsString())) {
+                    String choice = answer.get("choice").getAsString();
+                    return options.contains(choice) ? choice : null;
+                }
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "Decision parse failed: " + e.getMessage());
+        }
+        return null;
     }
 
     private static String parseCategoryFromResponse(String response, List<String> options) {
@@ -293,7 +331,7 @@ public class AutoCategoryClient {
         } catch (Exception e) {
             Log.d(TAG, "Parse failed: " + e.getMessage());
         }
-        return extractCategoryFromContent(response, options);
+        return null;
     }
 
     private static String extractCategoryFromContent(String content, List<String> options) {
@@ -333,7 +371,7 @@ public class AutoCategoryClient {
                 }
             }
             for (String option : options) {
-                if (trimmed.equals(option) || trimmed.contains(option)) {
+                if (trimmed.equals(option)) {
                     return option;
                 }
             }
