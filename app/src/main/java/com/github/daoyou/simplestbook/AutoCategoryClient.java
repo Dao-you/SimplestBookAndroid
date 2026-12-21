@@ -40,7 +40,6 @@ public class AutoCategoryClient {
             return null;
         }
         String endpoint = normalizeApiUrl(apiUrl);
-        if (isDecisionsEndpoint(endpoint)) model = DECISIONS_MODEL;
         String token = normalizeToken(apiKey);
         if (token.isEmpty()) {
             Log.d(TAG, "Missing token after normalization");
