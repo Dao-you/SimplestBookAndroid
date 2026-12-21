@@ -319,9 +319,6 @@ public class SettingsActivity extends AppCompatActivity {
                 storedModel = DEFAULT_AUTO_CATEGORY_MODEL;
                 prefs.edit().putString(KEY_AUTO_CATEGORY_MODEL, storedModel).apply();
             }
-            if (AutoCategoryClient.isDecisionsEndpoint(prefs.getString(KEY_AUTO_CATEGORY_API_URL, AutoCategoryClient.DEFAULT_API_URL))) {
-                storedModel = AutoCategoryClient.DECISIONS_MODEL;
-            }
             modelManuallyEdited = !isAutomaticModelValue(storedModel);
             setModelText(storedModel);
             editModel.setAdapter(new android.widget.ArrayAdapter<>(
@@ -389,7 +386,7 @@ public class SettingsActivity extends AppCompatActivity {
             inputLayoutApiUrl.setEnabled(enabled);
         }
         if (inputLayoutModel != null) {
-            inputLayoutModel.setEnabled(enabled && !usesDecisions());
+            inputLayoutModel.setEnabled(enabled);
         }
         if (editApiKey != null) {
             editApiKey.setEnabled(enabled);
@@ -398,7 +395,7 @@ public class SettingsActivity extends AppCompatActivity {
             editApiUrl.setEnabled(enabled);
         }
         if (editModel != null) {
-            editModel.setEnabled(enabled && !usesDecisions());
+            editModel.setEnabled(enabled);
         }
     }
 
@@ -410,8 +407,11 @@ public class SettingsActivity extends AppCompatActivity {
         ++modelRefreshGeneration;
         modelRefreshHandler.removeCallbacks(modelRefreshRunnable);
         if (usesDecisions() && editModel != null) {
-            setModelText(AutoCategoryClient.DECISIONS_MODEL);
-            inputLayoutModel.setHelperText("Decisions API 僅支援 GPT-6 Luna");
+            if (!modelManuallyEdited) setModelText(AutoCategoryClient.DECISIONS_MODEL);
+            editModel.setAdapter(new android.widget.ArrayAdapter<>(
+                    this, android.R.layout.simple_list_item_1,
+                    new String[]{AutoCategoryClient.DECISIONS_MODEL}));
+            inputLayoutModel.setHelperText("預設 GPT-6 Luna，可手動輸入其他支援 Decisions API 的模型");
             return;
         }
         modelRefreshHandler.postDelayed(modelRefreshRunnable, 700);
