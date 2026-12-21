@@ -252,6 +252,19 @@ public class SettingsActivity extends AppCompatActivity {
             });
         }
 
+        // Migrate retired provider settings without forwarding its credentials to OpenAI.
+        String previousUrl = prefs.getString(KEY_AUTO_CATEGORY_API_URL, "");
+        String previousHost = previousUrl == null ? null : Uri.parse(previousUrl.trim()).getHost();
+        if ("models.github.ai".equalsIgnoreCase(previousHost)
+                || "models.inference.ai.azure.com".equalsIgnoreCase(previousHost)) {
+            prefs.edit()
+                    .putString(KEY_AUTO_CATEGORY_API_URL, AutoCategoryClient.DEFAULT_API_URL)
+                    .putString(KEY_AUTO_CATEGORY_MODEL, DEFAULT_AUTO_CATEGORY_MODEL)
+                    .remove(KEY_AUTO_CATEGORY_API_KEY)
+                    .apply();
+            Toast.makeText(this, "舊版 GitHub Models 已停止支援，請重新輸入 OpenAI API Key", Toast.LENGTH_LONG).show();
+        }
+
         if (editApiKey != null) {
             editApiKey.setText(prefs.getString(KEY_AUTO_CATEGORY_API_KEY, ""));
             editApiKey.addTextChangedListener(new android.text.TextWatcher() {
@@ -484,8 +497,7 @@ public class SettingsActivity extends AppCompatActivity {
     private boolean isAutomaticModelValue(String model) {
         return DEFAULT_AUTO_CATEGORY_MODEL.equals(model)
                 || "gpt-5.6-luna".equals(model)
-                || "gpt-4o-mini".equals(model)
-                || "openai/gpt-4o-mini".equals(model);
+                || "gpt-4o-mini".equals(model);
     }
 
     @Override
