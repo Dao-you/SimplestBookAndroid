@@ -282,8 +282,7 @@ public class SettingsActivity extends AppCompatActivity {
                     android.R.layout.simple_list_item_1,
                     new String[]{
                             "OpenAI Decisions API - " + AutoCategoryClient.DEFAULT_API_URL,
-                            getString(R.string.api_url_openai_label) + " Chat Completions - " + getString(R.string.default_openai_api_url),
-                            getString(R.string.api_url_github_label) + " - " + getString(R.string.default_github_models_api_url)
+                            getString(R.string.api_url_openai_label) + " Chat Completions - " + getString(R.string.default_openai_api_url)
                     });
             editApiUrl.setAdapter(adapter);
             editApiUrl.setOnItemClickListener((parent, view, position, id) -> {
